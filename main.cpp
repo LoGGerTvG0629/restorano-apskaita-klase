@@ -1,0 +1,209 @@
+// Restorano mini apskaitos sistema - klase MenuItem ir dinaminis masyvas
+#include <iostream>
+#include <fstream>
+#include <sstream>
+#include <iomanip>
+#include <string>
+#include <cmath>
+#ifdef _WIN32
+#include <windows.h>
+#endif
+
+using namespace std;
+
+const double PVM = 0.21;          // 21 % PVM
+const int MAX_PORCIJU = 100;      // didziausias porciju skaicius vienam patiekalui
+
+// ---------- Klase MenuItem ----------
+
+class MenuItem {
+private:
+    string menuItem;     // patiekalo pavadinimas
+    double menuPrice;    // patiekalo kaina (2 skaitmenys po kablelio)
+
+public:
+    MenuItem();                                  // numatytasis konstruktorius
+    MenuItem(string name, double price);         // konstruktorius su parametrais
+    string getName() const;                      // grazina patiekalo pavadinima
+    double getPrice() const;                     // grazina patiekalo kaina
+    void setName(string name);                   // nustato patiekalo pavadinima
+    void setPrice(double price);                 // nustato kaina (neteigiama kaina atmetama)
+};
+
+MenuItem::MenuItem()
+{
+    menuItem = "";
+    menuPrice = 0;
+}
+
+MenuItem::MenuItem(string name, double price)
+{
+    menuItem = name;
+    menuPrice = 0;
+    setPrice(price);       // per setPrice, kad galiotu tas pats tikrinimas
+}
+
+string MenuItem::getName() const
+{
+    return menuItem;
+}
+
+double MenuItem::getPrice() const
+{
+    return menuPrice;
+}
+
+void MenuItem::setName(string name)
+{
+    menuItem = name;
+}
+
+void MenuItem::setPrice(double price)
+{
+    if (price > 0)         // neteigiama kaina atmetama - lieka sena reiksme
+        menuPrice = price;
+}
+
+// ---------- Pagalbines funkcijos ----------
+
+// Pasalina tarpus ir '\r' is eilutes pradzios ir pabaigos.
+string apkarpyti(const string &s)
+{
+    int pr = 0;
+    int pb = (int)s.length() - 1;
+    while (pr <= pb && (s[pr] == ' ' || s[pr] == '\t' || s[pr] == '\r')) pr++;
+    while (pb >= pr && (s[pb] == ' ' || s[pb] == '\t' || s[pb] == '\r')) pb--;
+    return s.substr(pr, pb - pr + 1);
+}
+
+// Suskaiciuoja, kiek simboliu (ne baitu) yra UTF-8 tekste.
+// Reikia, nes lietuviskos raides uzima po 2 baitus, o setw skaiciuoja baitus.
+int simboliu_sk(const string &s)
+{
+    int kiek = 0;
+    for (unsigned char c : s)
+        if ((c & 0xC0) != 0x80) kiek++;   // tesiamieji baitai (10xxxxxx) neskaiciuojami
+    return kiek;
+}
+
+// Papildo teksta tarpais iki nurodyto plocio (simboliais).
+string papildyti(const string &s, int plotis)
+{
+    int truksta = plotis - simboliu_sk(s);
+    if (truksta < 0) truksta = 0;
+    return s + string(truksta, ' ');
+}
+
+// Suapvalina suma iki centu.
+double apvalinti(double x)
+{
+    return round(x * 100) / 100;
+}
+
+// Nuskaito sveikaji skaiciu is klaviaturos i reiksme (per nuoroda).
+// Grazina false, jei ivestis baigesi. Jei ivesta ne skaicius, reiksme = -1.
+bool ivesti_skaiciu(int &reiksme)
+{
+    string eilute;
+    if (!getline(cin, eilute)) return false;
+    stringstream ss(apkarpyti(eilute));
+    char liekana;
+    if (!(ss >> reiksme) || (ss >> liekana))
+        reiksme = -1;
+    return true;
+}
+
+// ---------- getData ----------
+
+// Nuskaito meniu is failo, sukuria dinamini masyva su new[] ir ji uzpildo.
+// menuList - nuoroda i rodykle: funkcija pakeicia rodykle main() funkcijoje.
+// n - per nuoroda grazinamas patiekalu skaicius.
+// Grazina true, jei visi duomenys teisingi. Klaidos atveju atmintis atlaisvinama.
+bool getData(const string &failas, MenuItem *&menuList, int &n)
+{
+    menuList = nullptr;
+    n = 0;
+
+    ifstream fd(failas);
+    if (!fd.is_open())
+    {
+        cout << "KLAIDA: nepavyko atverti meniu failo \"" << failas << "\".\n";
+        return false;
+    }
+
+    // 1 praejimas: suskaiciuojame netuscias eilutes, kad zinotume masyvo dydi.
+    string eilute;
+    int eiluciu = 0;
+    while (getline(fd, eilute))
+        if (!apkarpyti(eilute).empty()) eiluciu++;
+
+    if (eiluciu == 0)
+    {
+        cout << "KLAIDA: meniu failas tuscias.\n";
+        return false;
+    }
+
+    menuList = new MenuItem[eiluciu];   // dinaminis masyvas
+
+    // 2 praejimas: griztame i failo pradzia ir nuskaitome duomenis.
+    fd.clear();
+    fd.seekg(0);
+    int nr = 0;
+    while (getline(fd, eilute))
+    {
+        nr++;
+        eilute = apkarpyti(eilute);
+        if (eilute.empty()) continue;
+
+        // Kaina yra po paskutinio kablelio, todel pavadinime kableliai netrukdo.
+        size_t kablelis = eilute.rfind(',');
+        string pavadinimas;
+        double kaina = 0;
+        bool gerai = false;
+        if (kablelis != string::npos)
+        {
+            pavadinimas = apkarpyti(eilute.substr(0, kablelis));
+            stringstream ss(eilute.substr(kablelis + 1));
+            char liekana;
+            gerai = !pavadinimas.empty() && (ss >> kaina) && !(ss >> liekana) && kaina > 0;
+        }
+        if (!gerai)
+        {
+            cout << "KLAIDA: " << nr << " meniu eilute netinkama: \"" << eilute << "\".\n"
+                 << "Formatas: pavadinimas,kaina (kaina teigiama).\n";
+            delete[] menuList;          // atlaisviname, kad nebutu nutekejimo
+            menuList = nullptr;
+            n = 0;
+            return false;
+        }
+
+        menuList[n].setName(pavadinimas);
+        menuList[n].setPrice(kaina);
+        n++;
+    }
+    return true;
+}
+
+int main()
+{
+#ifdef _WIN32
+    SetConsoleOutputCP(CP_UTF8);   // kad Windows konsoleje rodytusi lietuviskos raides ir €
+#endif
+
+    MenuItem *menuList = nullptr;  // rodykle i dinamini patiekalu masyva
+    int n = 0;                     // patiekalu skaicius
+
+    if (!getData("menu.txt", menuList, n))
+    {
+        cout << "Programa baigiama.\n";
+        return 1;
+    }
+
+    cout << "Nuskaityta patiekalu: " << n << "\n";
+    for (int i = 0; i < n; i++)
+        cout << menuList[i].getName() << " - " << menuList[i].getPrice() << "\n";
+
+    delete[] menuList;             // atlaisviname dinamine atminti
+    menuList = nullptr;
+    return 0;
+}

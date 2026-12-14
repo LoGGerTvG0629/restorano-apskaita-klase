@@ -1,0 +1,6 @@
+restoranas
+*.exe
+*.o
+.idea/
+cmake-build-*/
+CMakeLists.txt
