@@ -1,0 +1,9 @@
+Sveiki atvykę į restoraną „Saulėtas rytas“
+
+1  Kiaulienos šoninė su keptu kiaušiniu    2.45€
+2  Keksiukas su vyšnia                     1.98€
+1  Kava                                    0.50€
+
+Tarpinė suma                               4.93€
+Mokesčiai (21%)                            1.04€
+Galutinė suma                              5.97€

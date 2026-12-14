@@ -246,6 +246,55 @@ void takeOrder(const MenuItem *menuList, int *porcijos, int n)
     }
 }
 
+// ---------- printCheck ----------
+
+// Apskaiciuoja tarpine suma, PVM ir galutine suma, isveda saskaita i ekrana
+// ir iraso ta pacia saskaita i faila. Grazina true, jei failas irasytas.
+bool printCheck(const MenuItem *menuList, const int *porcijos, int n, const string &failas)
+{
+    // Saskaita pirmiausia suformuojama vienoje vietoje, tada ta pati
+    // isvedama i ekrana ir irasoma i faila - todel jos tikrai sutampa.
+    stringstream saskaita;
+    saskaita << fixed << setprecision(2);
+    saskaita << "Sveiki atvykę į restoraną „Saulėtas rytas“\n\n";
+
+    double tarpine = 0;
+    for (int i = 0; i < n; i++)
+    {
+        if (porcijos[i] == 0) continue;
+        double eilutes_suma = porcijos[i] * menuList[i].getPrice();
+        tarpine += eilutes_suma;
+        saskaita << left << setw(3) << porcijos[i] << right
+                 << papildyti(menuList[i].getName(), 38) << setw(6) << eilutes_suma << "€\n";
+    }
+
+    double mokesciai = apvalinti(tarpine * PVM);
+    double galutine = tarpine + mokesciai;
+
+    saskaita << "\n"
+             << papildyti("Tarpinė suma", 41) << setw(6) << tarpine << "€\n"
+             << papildyti("Mokesčiai (21%)", 41) << setw(6) << mokesciai << "€\n"
+             << papildyti("Galutinė suma", 41) << setw(6) << galutine << "€\n";
+
+    cout << "\n" << saskaita.str();
+
+    ofstream fr(failas);
+    if (!fr.is_open())
+    {
+        cout << "\nKLAIDA: nepavyko atverti failo \"" << failas << "\" rašymui.\n";
+        return false;
+    }
+    fr << saskaita.str();
+    fr.close();
+    if (fr.fail())
+    {
+        cout << "\nKLAIDA: nepavyko įrašyti sąskaitos į failą \"" << failas << "\".\n";
+        return false;
+    }
+    cout << "\nSąskaita išsaugota faile " << failas << "\n";
+    return true;
+}
+
 int main()
 {
 #ifdef _WIN32
@@ -269,12 +318,20 @@ int main()
 
     takeOrder(menuList, porcijos, n);
 
-    cout << "\nUzsakyta:\n";
+    bool uzsakyta = false;
     for (int i = 0; i < n; i++)
-        if (porcijos[i] > 0)
-            cout << porcijos[i] << " x " << menuList[i].getName() << "\n";
+        if (porcijos[i] > 0) uzsakyta = true;
 
+    if (uzsakyta)
+        printCheck(menuList, porcijos, n, "receipt.txt");
+    else
+        cout << "\nNepasirinktas nė vienas patiekalas - sąskaita neformuojama.\n";
+
+    // Atlaisviname visa dinamine atminti
     delete[] porcijos;
     delete[] menuList;
+    porcijos = nullptr;
+    menuList = nullptr;
+
     return 0;
 }
